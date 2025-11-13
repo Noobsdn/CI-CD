@@ -1,0 +1,12 @@
+version: "3.8"
+services:
+  app:
+    build: .
+    image: cicd-demo:latest
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 2s
+      retries: 5

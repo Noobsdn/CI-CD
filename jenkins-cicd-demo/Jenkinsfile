@@ -1,0 +1,44 @@
+pipeline {
+  agent any
+  environment {
+    IMAGE_NAME = "cicd-demo"
+    IMAGE_TAG  = "${env.GIT_COMMIT ?: 'local'}"
+  }
+  options {
+    buildDiscarder(logRotator(numToKeepStr: '50'))
+    timestamps()
+  }
+  stages {
+    stage('Checkout') { steps { checkout scm } }
+    stage('Install & Unit Test') {
+      steps {
+        dir('app') {
+          sh '''
+            if [ -f package-lock.json ]; then npm ci --silent; else npm install --silent; fi
+            npm test
+          '''
+        }
+      }
+    }
+    stage('Build Docker Image') {
+      steps { sh "docker build -t ${IMAGE_NAME}:latest -t ${IMAGE_NAME}:${IMAGE_TAG} ." }
+    }
+    stage('Deploy (docker-compose)') {
+      steps {
+        sh 'docker-compose down --remove-orphans || true'
+        sh 'docker-compose up -d --build'
+        sh 'sleep 5'
+      }
+    }
+    stage('Verify Health') {
+      steps { sh './healthcheck.sh http://localhost:3000/health' }
+    }
+  }
+  post {
+    always {
+      sh 'echo "==== docker ps ===="; docker ps --format "table {{.Names}}\t{{.Image}}\t{{.Status}}"'
+    }
+    success { echo 'Pipeline succeeded' }
+    failure { echo 'Pipeline failed' }
+  }
+}
